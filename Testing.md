@@ -42,3 +42,7 @@ The concurrent browser test accepts success or an explicit retryable conflict. E
 ## Remaining coverage
 
 Real third-party plugin compatibility, network-admin UI behavior, Redis/Memcached-backed object caches, a killed process during an actual database write, screen-reader workflows, focus after every list mutation, translated admin locales, and Firefox/WebKit/mobile devices. Keep the release marked as a preview until the compatibility work is done.
+
+## Hosted CI result
+
+[Relay checks — all four jobs passed](https://github.com/RegionallyFamous/relay/actions/runs/33977302940) on commit `a1057b05b99fa4e32293545d4e8de61bb82bfcb5`: the three WordPress/PHP combinations plus the Linux Chromium browser/package/audit job. This includes the final atomic-lock implementation.
