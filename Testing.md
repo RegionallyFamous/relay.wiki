@@ -64,3 +64,7 @@ WPForms and UpdraftPlus coverage is a screen-load smoke test, not a completed fo
 The feature suite checks atomic invalid-batch rejection, Undo preserving newer choices, explicit unread counts, daylight-saving conversion, nonexistent local times, forged sender proofs, prospective rules, warning/error/pin exemptions, rule reset, retention, the 25-pin cap, and deletion confirmation. These use actual WordPress APIs, not mocked persistence.
 
 A real-app regression caught an empty-ID content-change announcement that OpenStation silently ignores. Relay now announces one aggregate inbox document. Native rule choices use visible buttons after testing exposed a scroll-dismiss issue in the upstream select component inside the long settings panel.
+
+## Hosted CI
+
+[All four GitHub Actions jobs passed](https://github.com/RegionallyFamous/relay/actions/runs/33978632708) for commit `4574ec1068d60fcb6732134c6ce3ba97bc781ba9`: three WordPress/PHP combinations and Linux Chromium browser, packaging, syntax, and dependency-audit checks. Native and real-plugin tests ran locally against the built upstream checkout described above.
