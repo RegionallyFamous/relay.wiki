@@ -10,10 +10,10 @@ The app declares:
 
 - Relay title, envelope icon, 880×680 initial size, 320×360 minimum, and dock placement.
 - `manage_options` capability gate. Network-admin and user-admin requests are excluded; individual multisite sites remain supported.
-- State schema: `folder`, `query`, `severity`.
-- `archive`, `snooze`, `restore`, and `visit` actions.
+- Typed local state for folders, search, filters, selection, snooze, and settings.
+- Shared actions for bulk archive, Undo, snooze, restore, read/unread, pin/unpin, retention, sender rules, history deletion, and source-page visits.
 - A shared-runtime Refresh title-bar button, plus refresh on focus and restore.
-- Data computed from the acting administrator's current-site records and an active-count badge effect.
+- Data computed from the acting administrator's current-site records and an unread-active badge effect.
 
 The collector still runs on ordinary WordPress admin pages, including admin pages inside OpenStation. No background crawl impersonates a user or executes plugin admin callbacks off-screen.
 
@@ -27,9 +27,9 @@ The source-page action accepts only a stored notice id. The server looks up its 
 
 ## Shared behavior
 
-Both the native app and regular WordPress inbox call the same mutation method, including capability checks, id validation, write locking, and save confirmation. User choices therefore agree across both surfaces after refresh. A continuously open native window does not yet receive live collection broadcasts; use Refresh or refocus the window.
+Both views call the same atomic store. The native app watches a user/site-scoped content-change type. Native dispatch effects announce updates; the shared transport invalidates other browser contexts without sending notice text. A successful server response updates the dock, side dock, and desktop-icon badge where those surfaces are available.
 
-OpenStation's regular Relay admin-menu shortcut may still open the fallback admin view, while the native Relay dock tile opens the app. General URL remapping is a follow-up navigation improvement.
+The transport registers Relay's admin URL using `wp.os.registerNativeUrlRemap()` after OpenStation is ready. Menu links, dock items, and shortcuts that use that URL resolve through the same native registry. Without the framework, the WordPress page remains available.
 
 ## Framework reference
 

@@ -1,31 +1,37 @@
 # Architecture and privacy
 
-## Notice collection
+## Collection and sender provenance
 
-The collector reads ordinary top-level notices beneath `#wpbody-content`, including its immediate `.wrap`. It excludes Relay itself, `#message`, and notices containing forms or input controls. It extracts text, discards scripts/styles/dismiss controls, and posts at most 40 records in a request protected by a WordPress nonce and `manage_options`.
+The collector reads top-level `.notice`, `.updated`, and `.error` elements under `#wpbody-content` and its immediate `.wrap`. A debounced MutationObserver handles late insertion, text changes, and severity changes. Nested editor feedback, Relay itself, `#message`, forms, and input controls are excluded.
 
-Only informational notices with no custom button are hidden, and only after the server confirms that the matching text is stored. Errors, warnings, successes, forms, and custom buttons remain visible. A failed network request, expired nonce, conflict, or failed database write leaves the original notice visible.
+The collector removes scripts/styles/dismiss controls from its text copy and sends at most 40 records per request. Original plugin output and actions remain unmodified except for provenance attributes and eligible informational-notice visibility. Custom buttons, warnings, errors, successes, and forms remain visible. Saving must succeed before an informational notice is hidden. If a hidden notice changes into a warning it is revealed.
 
-This is intentionally conservative. It does not promise to capture arbitrary nested banners, editor toasts, or notices added after the initial scan. Plugin-provided severity classes can be inaccurate. Identical text and severity from two plugins are currently one record; changing text is a new record. Sender provenance is not yet established.
+Server-side wrappers retain the original notice callback's hook id, priority, arguments, return value, and output. Reflection attributes the emitting PHP file to its plugin; a shared renderer can therefore be labeled as the renderer rather than an upstream caller. JavaScript-only or unrecognized emitters stay unknown. Sender/kind attributes carry a WordPress nonce scoped to user, site, sender, and kind. This is provenance within a trusted WordPress installation, not a security boundary against other installed PHP plugins or same-origin scripts.
+
+An explicit publisher API can register a sender and label a notice as a promotion. Relay does not guess promotional intent from text. Rules only affect information from an identified sender and never pins, warnings, or errors. Saving a rule is prospective: it takes effect on subsequent collection. Reset does not restore history.
 
 ## Storage and scope
 
-Records live in user metadata under `station_inbox_<blog_id>`. Reads always use the acting user's id; neither the AJAX route nor app actions accept a target user id. Each record contains an SHA-256 identity of normalized text and severity, text, severity, source admin URL, first/last seen times, archive state, and snooze deadline.
+One schema-3 document lives in user metadata at `station_inbox_<blog_id>`, containing records, settings/rules, a bounded Undo entry, and a monotonic revision. Legacy maps migrate on the next mutation. API routes always use the acting user; callers cannot choose a target user.
 
-At most 150 records are retained, ordered by most recent encounter. Eviction also removes the remembered archive decision for that record; it can return as new if emitted again. Snoozes become active again by time comparison on the next load/refresh, with no scheduled job or email.
+Record identity hashes verified sender (if any), severity, and normalized text. An exact legacy unknown record can be upgraded to a verified identity while preserving its choices. Records hold text, sender label/kind, sanitized source URL, first/last encounter, archive state, snooze deadline, read state, and pin state. Changed text is a new record.
 
-Source URLs are reconstructed under the site's admin URL, keeping only an allowed PHP path and a plugin-page query parameter where applicable. Original nonces and action parameters are discarded. Notice markup and original action buttons are not persisted as executable UI.
+Limits are 50, 150, or 300 records with at most 25 pins. Pins are retained first. Eviction forgets the record's archive decision, so it can appear as new later. Custom snooze dates use an IANA timezone and reject nonexistent spring-forward times; repeated fall-back times use PHP's deterministic offset choice. Both views display the resulting return time. Timers update open contexts at the next snooze expiry; suspended browsers catch up on focus or reload.
 
-Data is stored in the WordPress database and is not encrypted separately from that database. Other trusted server-side plugins, database administrators, and backups can access it. “Private inbox” describes application-level access between users, not secrecy from the site owner or server.
+Source URLs are reconstructed beneath the site's admin URL, keeping an allowed PHP path and plugin-page parameter. Nonces, mutation parameters, original HTML, and executable action buttons are not persisted. Data is stored in the WordPress database without separate encryption. Site owners, trusted PHP plugins, backups, and database administrators can access it. Private inboxes describe application-level separation between users.
 
-## Simultaneous writes
+## Atomic mutations and Undo
 
-An atomic `INSERT IGNORE` into a unique, non-autoloaded option name per user in the current site’s options table acts as a short write lease. The lease has an expiry and a random ownership token. `add_option()` is deliberately not used: its upsert can replace an existing lock during a race. Collection and user actions share it, including the first save to an empty inbox. A competing request gets a retryable HTTP 409 instead of overwriting data. User metadata is reread after acquiring the lease. `finally` releases the lease; a stale lease can be recovered after 60 seconds.
+An atomic `INSERT IGNORE` into a unique non-autoloaded option name provides a short write lease per user/site. A conflict returns HTTP 409; it never silently overwrites another successful save. The lease expires after 60 seconds and is released conditionally by its owner in `finally`. User metadata is reread after acquiring it.
 
-## Deletion
+Bulk archive validates the entire selection before writing. Undo stores prior archive/snooze fields with a five-minute token. It restores only rows still bearing that archive token, preserving later read/pin choices and later restore/snooze decisions. Saving a retention limit or deleting history clears Undo.
 
-Deactivation preserves records. The uninstall handler removes Relay's prefixed inbox metadata for all users and sites. Fixture data, npm dependencies, and test scripts are never included in the install ZIP.
+## Live updates
 
-## Known boundaries
+The AJAX transport serializes local requests and rejects stale revisions. BroadcastChannel, or a localStorage fallback, carries only a revision in a channel named by an HMAC of the current user/site. Other contexts refetch through authenticated endpoints. No notice text is broadcast or placed in localStorage. OpenStation content-change watches refresh the native app; unchanged revisions do not rebroadcast. Native actions use framework effects to avoid their own echo.
 
-English-only UI, no source adapters, no background collection, no background broadcasts, no unread/read state, no bulk actions, and no automatic promotion classification. Network-admin screens are not collected. Native and fallback views share data but do not live-sync continuously.
+## Deletion and boundaries
+
+Personal-history deletion explicitly confirms removal of records and Undo, including pins; settings/rules remain. Deactivation preserves data. Uninstall removes Relay inbox documents for all users/sites. Test fixtures and dependencies are excluded from the install ZIP.
+
+There is no background crawl, email, external account, analytics, or automatic promotional-text classifier. Network-admin screens are not collected. The UI is currently English-only.
